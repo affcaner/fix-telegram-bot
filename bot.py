@@ -3,7 +3,9 @@ import asyncio
 import os
 import sys
 import re
+import time
 import threading
+import requests
 from datetime import datetime
 from flask import Flask
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
@@ -27,7 +29,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # ==============================================================================
-# RENDER.COM HEALTH CHECK HTTP SERVER
+# RENDER.COM HEALTH CHECK HTTP SERVER & KEEP-ALIVE PING
 # ==============================================================================
 flask_app = Flask(__name__)
 
@@ -48,6 +50,27 @@ def health_check():
 def run_flask_health_server():
     port = int(os.environ.get("PORT", 10000))
     flask_app.run(host="0.0.0.0", port=port)
+
+def run_keep_alive():
+    """
+    Pings the Render.com health endpoint every 4 minutes to prevent free instance sleep/spin down.
+    """
+    external_url = os.environ.get("RENDER_EXTERNAL_URL", "https://fix-telegram-bot.onrender.com")
+    if not external_url.endswith("/health"):
+        health_url = f"{external_url.rstrip('/')}/health"
+    else:
+        health_url = external_url
+
+    print(f"🔄 Keep-Alive Otomatik Uyanık Tutma Servisi Aktif: {health_url}")
+    time.sleep(15)
+
+    while True:
+        try:
+            resp = requests.get(health_url, timeout=10)
+            logger.info(f"⏰ Keep-alive ping sent to {health_url} - Status: {resp.status_code}")
+        except Exception as err:
+            logger.warning(f"⚠️ Keep-alive ping error: {err}")
+        time.sleep(240)  # Ping every 4 minutes (240s)
 
 # ==============================================================================
 # COMMAND HANDLERS
@@ -297,8 +320,13 @@ async def job_check_domains_and_boost(context: ContextTypes.DEFAULT_TYPE):
 def main():
     token = os.environ.get("BOT_TOKEN", config.BOT_TOKEN)
 
+    # 1. Start Flask Health HTTP Server Thread
     server_thread = threading.Thread(target=run_flask_health_server, daemon=True)
     server_thread.start()
+
+    # 2. Start Keep-Alive Ping Thread (Prevents Render Free Tier Sleep)
+    ping_thread = threading.Thread(target=run_keep_alive, daemon=True)
+    ping_thread.start()
 
     if not token or "Replace_Me" in token:
         print("===================================================================")
@@ -328,6 +356,7 @@ def main():
         print("===============================================================")
         print(f"🚀 Fixbet TibSorgu & Boost Bot Çalışıyor... (Sahibi: {config.BOT_OWNER_NAME})")
         print(f"🌐 Render.com Health Endpoint Active on Port {os.environ.get('PORT', 10000)}")
+        print("🔄 Render Auto Keep-Alive 24/7 Engine Enabled!")
         print("===============================================================")
 
         application.run_polling()
