@@ -61,9 +61,13 @@ def init_db():
     conn.commit()
 
     # Seed Default Fixbet Domain Sequence if table is empty
-    cursor.execute('SELECT COUNT(*) as cnt FROM domains')
-    if cursor.fetchone()['cnt'] == 0:
-        seed_fixbet_sequence("fixbet727.com")
+    try:
+        cursor.execute('SELECT COUNT(*) FROM domains')
+        row = cursor.fetchone()
+        if row and row[0] == 0:
+            seed_fixbet_sequence("fixbet727.com")
+    except Exception as e:
+        print(f"DB Init Seed Error: {e}")
 
     conn.close()
 
@@ -202,4 +206,7 @@ def add_log(level, message):
     conn.close()
 
 # Initialize DB structure on import
-init_db()
+try:
+    init_db()
+except Exception as err:
+    print(f"DB Init Exception: {err}")
