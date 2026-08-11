@@ -188,6 +188,34 @@ def add_custom_domain(domain_name):
     conn.commit()
     conn.close()
 
+def get_boost_data(channel_username):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT * FROM boost_history 
+        WHERE channel_username = ? 
+        ORDER BY id DESC LIMIT 1
+    ''', (channel_username,))
+    row = cursor.fetchone()
+    conn.close()
+    if row:
+        r = dict(row)
+        return {
+            'current_level': r['boost_level'],
+            'last_alerted_level': r['boost_level'] if r['alert_sent'] else 0
+        }
+    return None
+
+def update_boost_data(channel_username, level):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO boost_history (channel_username, boost_level, alert_sent)
+        VALUES (?, ?, 0)
+    ''', (channel_username, level))
+    conn.commit()
+    conn.close()
+
 def set_last_alerted_boost_level(channel_username, level):
     conn = get_db()
     cursor = conn.cursor()
